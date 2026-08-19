@@ -1,0 +1,96 @@
+-- === LOGIC GOM QUÁI TỐI ƯU (BRING MOB) ===
+local BringRadius = 250 -- Bán kính quét quái để gom
+
+-- Hàm gom tất cả quái xung quanh về một điểm trước mặt
+local function BringMobsToTarget(targetCFrame)
+    if not _G.BringMob then return end
+    
+    local enemies = workspace:FindFirstChild("Enemies") or workspace:FindFirstChild("Mobs")
+    if not enemies then return end
+
+    -- Vị trí gom quái: Trước mặt nhân vật 3-5 stud
+    local bringPosition = targetCFrame * CFrame.new(0, -3, -5)
+
+    for _, mob in pairs(enemies:GetChildren()) do
+        if mob:IsA("Model") and mob:FindFirstChild("Humanoid") and mob.Humanoid.Health > 0 then
+            local mobHrp = mob:FindFirstChild("HumanoidRootPart")
+            local mobName = mob.Name
+            
+            -- Chỉ gom những con quái cùng tên với mục tiêu đang đánh
+            if mobHrp and (mobHrp.Position - targetCFrame.Position).Magnitude <= BringRadius then
+                pcall(function()
+                    -- Tắt va chạm để quái gom lại 1 điểm không bị đẩy ra
+                    if mobHrp:FindFirstChild("CanCollide") then
+                        mobHrp.CanCollide = false
+                    end
+                    for _, part in pairs(mob:GetChildren()) do
+                        if part:IsA("BasePart") then
+                            part.CanCollide = false
+                        end
+                    end
+                    
+                    -- Vô hiệu hóa di chuyển của quái
+                    mob.Humanoid.WalkSpeed = 0
+                    
+                    -- Đưa quái về điểm gom
+                    mobHrp.CFrame = bringPosition
+                end)
+            end
+        end
+    end
+end
+
+-- Hàm Safe Farm được cập nhật tích hợp Gom Quái
+function safeFarm()
+    if not autoFarmState then return end
+    
+    local character = player.Character
+    if not character then return end
+    
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character:FindFirstChild("Humanoid")
+    if not hrp or not humanoid or humanoid.Health <= 0 then return end
+    
+    local searchRadius = farmNearState and (_G.FarmRadius or 50) or 500
+    local enemies = workspace:FindFirstChild("Enemies") or workspace:FindFirstChild("Mobs")
+    if not enemies then return end
+
+    -- Tìm con quái gần nhất làm mục tiêu chính
+    local targetMob = nil
+    local minDist = math.huge
+
+    for _, mob in pairs(enemies:GetChildren()) do
+        if mob:IsA("Model") and mob:FindFirstChild("Humanoid") and mob.Humanoid.Health > 0 then
+            local mobHrp = mob:FindFirstChild("HumanoidRootPart")
+            if mobHrp then
+                local dist = (mobHrp.Position - hrp.Position).Magnitude
+                if dist < minDist and dist <= searchRadius then
+                    targetMob = mob
+                    minDist = dist
+                end
+            end
+        end
+    end
+
+    -- Tiến hành di chuyển và gom quái
+    if targetMob and targetMob:FindFirstChild("HumanoidRootPart") then
+        local targetHrp = targetMob.HumanoidRootPart
+        local farmCFrame
+        
+        if safeModeState then
+            -- Vị trí đứng trên đầu quái (An toàn)
+            farmCFrame = CFrame.new(targetHrp.Position + Vector3.new(0, _G.SafeHeight or 20, 0)) * CFrame.Angles(math.rad(-90), 0, 0)
+        else
+            -- Vị trí ngang tầm quái
+            farmCFrame = CFrame.new(targetHrp.Position + Vector3.new(0, _G.FarmHeight or 10, 2))
+        end
+
+        -- Giữ vị trí nhân vật
+        hrp.CFrame = farmCFrame
+        
+        -- Thực hiện Gom Quái về trước mặt nhân vật
+        if _G.BringMob then
+            BringMobsToTarget(hrp.CFrame)
+        end
+    end
+end
